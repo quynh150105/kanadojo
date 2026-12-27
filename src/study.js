@@ -48,12 +48,12 @@ export const chars = [
 ];
 
 export const modes = [
-  { value: "all", label: "Tất cả 46 chữ (xáo trộn)" },
-  { value: "forward", label: "A → N (46 chữ theo thứ tự)" },
-  { value: "reverse", label: "N → A (46 chữ theo thứ tự ngược)" },
-  { value: "vowels", label: "A → T (20 chữ)" },
-  { value: "middle", label: "N → Y (18 chữ)" },
-  { value: "last", label: "R → N (8 chữ)" },
+  { value: "all", label: "Tất cả 46 chữ " },
+  { value: "forward", label: "A → N" },
+  { value: "reverse", label: "N → A" },
+  { value: "vowels", label: "A → T" },
+  { value: "middle", label: "N → Y" },
+  { value: "last", label: "R → N" },
   { value: "missed", label: "Ôn chữ sai" },
 ];
 
@@ -71,7 +71,10 @@ export function createSession(mode = "all", ratings = {}) {
   if (!modes.some((item) => item.value === mode)) {
     throw new Error("Chế độ học không hợp lệ.");
   }
-  let pool = mode === "missed" ? kana.filter((key) => ratings[key] === false) : pools[mode];
+  let pool =
+    mode === "missed"
+      ? kana.filter((key) => ratings[key] === false)
+      : pools[mode];
   if (!pool.length) {
     mode = "all";
     pool = kana;
@@ -88,7 +91,10 @@ export function createSession(mode = "all", ratings = {}) {
 
 export function moveSession(session, delta) {
   if (session.position >= session.deck.length) return session;
-  const position = Math.max(0, Math.min(session.deck.length, session.position + delta));
+  const position = Math.max(
+    0,
+    Math.min(session.deck.length, session.position + delta),
+  );
   return position === session.position ? session : { ...session, position };
 }
 
@@ -103,8 +109,12 @@ export function rateSession(session, remembered) {
 }
 
 export function getCounts(session) {
-  const good = session.deck.filter((key) => session.ratings[key] === true).length;
-  const bad = session.deck.filter((key) => session.ratings[key] === false).length;
+  const good = session.deck.filter(
+    (key) => session.ratings[key] === true,
+  ).length;
+  const bad = session.deck.filter(
+    (key) => session.ratings[key] === false,
+  ).length;
   return { good, bad, unmarked: session.deck.length - good - bad };
 }
 
@@ -117,7 +127,9 @@ export function restoreSession(raw) {
     !session.ratings ||
     typeof session.ratings !== "object" ||
     Array.isArray(session.ratings) ||
-    Object.entries(session.ratings).some(([key, value]) => !kana.includes(key) || typeof value !== "boolean") ||
+    Object.entries(session.ratings).some(
+      ([key, value]) => !kana.includes(key) || typeof value !== "boolean",
+    ) ||
     !Array.isArray(session.deck) ||
     session.deck.length === 0 ||
     new Set(session.deck).size !== session.deck.length ||
@@ -133,7 +145,8 @@ export function restoreSession(raw) {
     (session.mode !== "missed" && session.deck.length !== expected.length) ||
     ((session.mode === "forward" || session.mode === "reverse") &&
       session.deck.some((key, index) => key !== expected[index])) ||
-    (session.mode === "missed" && session.deck.some((key) => typeof session.ratings[key] !== "boolean"))
+    (session.mode === "missed" &&
+      session.deck.some((key) => typeof session.ratings[key] !== "boolean"))
   ) {
     throw new Error("Bộ từ đã lưu không hợp lệ.");
   }

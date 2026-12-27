@@ -41,6 +41,22 @@ Hoặc mở thiết bị/emulator Android đã kết nối với máy rồi ch�
 npm run android
 ```
 
+Để build và cài bản release lên điện thoại đã kết nối:
+
+```sh
+npx expo run:android --variant release --device
+```
+
+APK nằm trong `android/app/build/outputs/apk/release/`. Bản release nhúng sẵn mã JavaScript nên không cần Metro hoặc Expo Go để chạy.
+
+Trên Windows với Ninja cũ đi kèm Android SDK CMake 3.22.1, plugin `plugins/withAndroidCmakePaths.cjs`
+đặt `expo.android.cmakeObjectPathMax=240` để CMake rút gọn đường dẫn object C++, tránh lỗi Ninja `mkdir` do vượt giới hạn đường dẫn.
+Nếu đã có thư mục `android` trước khi cập nhật cấu hình này, đồng bộ lại trước khi build:
+
+```sh
+npx expo prebuild --platform android --no-install
+```
+
 Chạy web:
 
 ```sh

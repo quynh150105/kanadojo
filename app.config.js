@@ -5,6 +5,7 @@ export default {
   orientation: 'portrait',
   userInterfaceStyle: 'dark',
   backgroundColor: '#0a1020',
+  plugins: ['./plugins/withAndroidCmakePaths.cjs'],
   android: {
     package: 'com.learnjapanese.flashcards',
   },
