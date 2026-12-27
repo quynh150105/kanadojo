@@ -1,10 +1,11 @@
 # LearnJapanese
 
-Ứng dụng Expo React Native luyện 46 chữ Hiragana cơ bản, chạy trên Android và web.
-Giữ nội dung Hiragana/Romaji, giao diện tối và các chức năng flashcard.
+Ứng dụng Expo React Native luyện 46 chữ Hiragana và 46 chữ Katakana cơ bản, chạy trên Android và web.
+Giữ nội dung Hiragana/Katakana/Romaji, giao diện tối và các chức năng flashcard.
 
 ## Chức năng
 
+- Hai tab **Hiragana / Katakana** cùng giao diện và chức năng; tiến độ của mỗi bảng chữ được lưu riêng.
 - Bảy chế độ: tất cả 46 chữ xáo trộn; A → N; N → A; A → T (20 chữ); N → Y (18 chữ); R → N (8 chữ); ôn chữ sai.
 - Chạm để lật thẻ; vuốt **trái để quay lại**, vuốt **phải để sang từ tiếp theo**.
 - Có nút **Từ trước / Từ tiếp theo**. Di chuyển không thay đổi đánh dấu.
@@ -89,7 +90,7 @@ build đúng đường dẫn con của website. Khi tự build cho đường d�
 ```text
 App.js                          Giao diện và tương tác Android/web
 index.js                        Điểm vào Expo
-src/study.js                    46 chữ, chế độ và logic học
+src/study.js                    Hai bảng chữ, chế độ và logic học
 src/progressStorage.js          Lưu và khôi phục tiến độ
 src/styles.js                   Kiểu dáng React Native
 tests/                          Kiểm tra logic và bộ nhớ

@@ -13,6 +13,18 @@ export const colors = {
 
 export default StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
+  scriptTabs: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    maxWidth: 790,
+    alignSelf: 'center',
+    paddingHorizontal: 18,
+    paddingTop: 12,
+  },
+  scriptTabsNarrow: { paddingHorizontal: 14 },
+  scriptPanel: { flex: 1 },
+  scriptPanelHidden: { display: 'none' },
   scrollContent: {
     width: '100%',
     maxWidth: 790,

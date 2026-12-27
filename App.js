@@ -21,29 +21,33 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  chars,
   createSession,
   getCounts,
   modes,
   moveSession,
   rateSession,
+  scripts,
 } from "./src/study";
 import { createProgressStorage } from "./src/progressStorage";
 import styles, { colors } from "./src/styles";
 
-const progressStorage = createProgressStorage(AsyncStorage);
+const progressStorages = {
+  hiragana: createProgressStorage(AsyncStorage, "hiragana"),
+  katakana: createProgressStorage(AsyncStorage, "katakana"),
+};
 
 function Button({
   children,
   onPress,
   tone = "secondary",
   disabled = false,
+  selected,
   style,
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -62,6 +66,7 @@ function Button({
 }
 
 function Flashcard({
+  scriptLabel,
   kana,
   roman,
   rating,
@@ -149,7 +154,9 @@ function Flashcard({
             },
           ]}
         >
-          <Text style={styles.cardCaption}>HIRAGANA · {status}</Text>
+          <Text style={styles.cardCaption}>
+            {scriptLabel.toUpperCase()} · {status}
+          </Text>
           <Text
             style={[styles.kana, narrow && { fontSize: 104, lineHeight: 140 }]}
           >
@@ -192,7 +199,9 @@ function Flashcard({
   );
 }
 
-function StudyApp() {
+function StudyApp({ script, active }) {
+  const { label: scriptLabel, chars } = scripts[script];
+  const progressStorage = progressStorages[script];
   const { width, fontScale } = useWindowDimensions();
   const narrow = width <= 480;
   const [session, setSession] = useState(null);
@@ -231,27 +240,27 @@ function StudyApp() {
         }
       },
     );
-  }, []);
+  }, [progressStorage]);
 
   useEffect(() => {
-    let active = true;
+    let current = true;
     setLoadError(false);
     progressStorage
       .load()
       .then((saved) => {
-        if (!active) return;
-        const next = saved ?? createSession();
+        if (!current) return;
+        const next = saved ?? createSession("all", {}, script);
         currentSession.current = next;
         setSession(next);
         if (!saved) persist(next);
       })
       .catch(() => {
-        if (active) setLoadError(true);
+        if (current) setLoadError(true);
       });
     return () => {
-      active = false;
+      current = false;
     };
-  }, [loadAttempt, persist]);
+  }, [loadAttempt, persist, progressStorage, script]);
 
   const update = useCallback(
     (change) => {
@@ -287,7 +296,11 @@ function StudyApp() {
     (mode) => {
       setModeOpen(false);
       update((value) => {
-        const restarted = createSession(mode ?? value.mode, value.ratings);
+        const restarted = createSession(
+          mode ?? value.mode,
+          value.ratings,
+          script,
+        );
         setNotice(
           mode === "missed" && restarted.mode !== "missed"
             ? "Chưa có chữ sai để ôn. Hãy luyện một lượt trước!"
@@ -296,11 +309,11 @@ function StudyApp() {
         return restarted;
       });
     },
-    [update],
+    [script, update],
   );
 
   useEffect(() => {
-    if (Platform.OS !== "web") return;
+    if (Platform.OS !== "web" || !active) return;
     const onKeyDown = (event) => {
       if (!currentSession.current || modeOpen || event.isComposing) return;
       const target = event.target;
@@ -326,7 +339,7 @@ function StudyApp() {
     };
     globalThis.addEventListener("keydown", onKeyDown);
     return () => globalThis.removeEventListener("keydown", onKeyDown);
-  }, [answer, flip, modeOpen, next]);
+  }, [active, answer, flip, modeOpen, next]);
 
   if (!session) {
     return (
@@ -374,7 +387,7 @@ function StudyApp() {
             accessibilityRole="header"
             style={[styles.title, narrow && { fontSize: 25 }]}
           >
-            🌸 Hiragana Flashcards
+            🌸 {scriptLabel} Flashcards
           </Text>
           <Text style={styles.subtitle}>
             Nhìn chữ Nhật → nhớ Romaji, không cần mở bảng chữ cái
@@ -483,6 +496,7 @@ function StudyApp() {
             />
           </View>
           <Flashcard
+            scriptLabel={scriptLabel}
             key={`${session.mode}:${session.position}:${kana}`}
             kana={kana}
             roman={roman}
@@ -562,12 +576,45 @@ function StudyApp() {
   );
 }
 
+function ScriptTabs() {
+  const { width } = useWindowDimensions();
+  const [activeScript, setActiveScript] = useState("hiragana");
+  return (
+    <>
+      <View style={[styles.scriptTabs, width <= 480 && styles.scriptTabsNarrow]}>
+        {Object.entries(scripts).map(([script, { label }]) => (
+          <Button
+            key={script}
+            tone={script === activeScript ? "primary" : "secondary"}
+            selected={script === activeScript}
+            onPress={() => setActiveScript(script)}
+          >
+            {label}
+          </Button>
+        ))}
+      </View>
+      {/* Giữ cả hai màn hình để không mất vị trí học khi chuyển bảng chữ. */}
+      {Object.keys(scripts).map((script) => (
+        <View
+          key={script}
+          style={[
+            styles.scriptPanel,
+            script !== activeScript && styles.scriptPanelHidden,
+          ]}
+        >
+          <StudyApp script={script} active={script === activeScript} />
+        </View>
+      ))}
+    </>
+  );
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
       <SafeAreaView style={styles.screen}>
-        <StudyApp />
+        <ScriptTabs />
       </SafeAreaView>
     </SafeAreaProvider>
   );

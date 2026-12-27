@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSession, rateSession } from "../src/study.js";
-import { PROGRESS_KEY, createProgressStorage } from "../src/progressStorage.js";
+import { KATAKANA_PROGRESS_KEY, PROGRESS_KEY, createProgressStorage } from "../src/progressStorage.js";
 
 test("absent progress starts empty; saved progress survives a new storage instance", async () => {
   let stored = null;
@@ -14,6 +14,21 @@ test("absent progress starts empty; saved progress survives a new storage instan
   const session = rateSession(createSession("forward"), false);
   await progress.save(session);
   assert.deepEqual(await createProgressStorage(adapter).load(), session);
+});
+
+test("hiragana and katakana progress are stored separately", async () => {
+  const stored = new Map();
+  const adapter = {
+    async getItem(key) { return stored.get(key) ?? null; },
+    async setItem(key, value) { stored.set(key, value); },
+  };
+  const hiragana = rateSession(createSession("forward"), true);
+  const katakana = rateSession(createSession("reverse", {}, "katakana"), false);
+  await createProgressStorage(adapter).save(hiragana);
+  await createProgressStorage(adapter, "katakana").save(katakana);
+  assert.deepEqual([...stored.keys()], [PROGRESS_KEY, KATAKANA_PROGRESS_KEY]);
+  assert.deepEqual(await createProgressStorage(adapter).load(), hiragana);
+  assert.deepEqual(await createProgressStorage(adapter, "katakana").load(), katakana);
 });
 
 test("writes are serialized and snapshot state before waiting for older writes", async () => {

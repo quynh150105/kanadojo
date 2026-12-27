@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chars, modes, createSession, moveSession, rateSession, getCounts, restoreSession } from "../src/study.js";
+import { chars, modes, createSession, moveSession, rateSession, getCounts, restoreSession, scripts } from "../src/study.js";
 
 const kana = [..."あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"];
 
@@ -17,6 +17,18 @@ test("all 46 characters and seven modes retain their original content and pools"
     assert.deepEqual([...deck].sort(), [...expected].sort());
   }
   assert.deepEqual(createSession("forward").deck, kana);
+});
+
+test("katakana mirrors hiragana's readings and modes without mixing saved data", () => {
+  const katakana = [..."アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン"];
+  assert.deepEqual(scripts.katakana.chars, katakana.map((key, index) => [key, chars[index][1]]));
+  assert.deepEqual(createSession("reverse", {}, "katakana").deck, [...katakana].reverse());
+  assert.deepEqual([...createSession("last", {}, "katakana").deck].sort(), katakana.slice(38).sort());
+  assert.deepEqual(createSession("missed", { "ア": false }, "katakana").deck, ["ア"]);
+  const session = rateSession(createSession("all", {}, "katakana"), false);
+  assert.deepEqual(restoreSession(JSON.stringify(session), "katakana"), session);
+  assert.throws(() => restoreSession(JSON.stringify(session)));
+  assert.throws(() => restoreSession(JSON.stringify(createSession()), "katakana"));
 });
 
 test("navigation preserves ratings, bounds and the saved order", () => {

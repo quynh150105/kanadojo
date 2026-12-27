@@ -47,6 +47,17 @@ export const chars = [
   ["ん", "n"],
 ];
 
+// Trong Unicode, mỗi chữ Katakana cách chữ Hiragana tương ứng đúng 0x60.
+const katakanaChars = chars.map(([character, roman]) => [
+  String.fromCharCode(character.charCodeAt(0) + 0x60),
+  roman,
+]);
+
+export const scripts = {
+  hiragana: { label: "Hiragana", chars },
+  katakana: { label: "Katakana", chars: katakanaChars },
+};
+
 export const modes = [
   { value: "all", label: "Tất cả 46 chữ " },
   { value: "forward", label: "A → N" },
@@ -57,17 +68,30 @@ export const modes = [
   { value: "missed", label: "Ôn chữ sai" },
 ];
 
-const kana = chars.map(([character]) => character);
-const pools = {
-  all: kana,
-  forward: kana,
-  reverse: [...kana].reverse(),
-  vowels: kana.slice(0, 20),
-  middle: kana.slice(20, 38),
-  last: kana.slice(38),
+function createPools(characters) {
+  const kana = characters.map(([character]) => character);
+  return {
+    all: kana,
+    forward: kana,
+    reverse: [...kana].reverse(),
+    vowels: kana.slice(0, 20),
+    middle: kana.slice(20, 38),
+    last: kana.slice(38),
+  };
+}
+
+const poolsByScript = {
+  hiragana: createPools(scripts.hiragana.chars),
+  katakana: createPools(scripts.katakana.chars),
 };
 
-export function createSession(mode = "all", ratings = {}) {
+export function createSession(
+  mode = "all",
+  ratings = {},
+  script = "hiragana",
+) {
+  const pools = poolsByScript[script];
+  const kana = pools.all;
   if (!modes.some((item) => item.value === mode)) {
     throw new Error("Chế độ học không hợp lệ.");
   }
@@ -118,7 +142,9 @@ export function getCounts(session) {
   return { good, bad, unmarked: session.deck.length - good - bad };
 }
 
-export function restoreSession(raw) {
+export function restoreSession(raw, script = "hiragana") {
+  const pools = poolsByScript[script];
+  const kana = pools.all;
   const session = JSON.parse(raw);
   if (
     !session ||
