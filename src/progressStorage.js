@@ -23,5 +23,11 @@ export function createProgressStorage(storage, script = "hiragana") {
       pending = write;
       return write;
     },
+    // Cất dữ liệu không đọc được sang khóa khác trước khi bắt đầu lại.
+    async reset(session) {
+      const raw = await storage.getItem(key);
+      if (raw !== null) await storage.setItem(`${key}:backup:${Date.now()}`, raw);
+      await this.save(session);
+    },
   };
 }

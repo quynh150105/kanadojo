@@ -47,30 +47,95 @@ export const chars = [
   ["ん", "n"],
 ];
 
-// Trong Unicode, mỗi chữ Katakana cách chữ Hiragana tương ứng đúng 0x60.
-const katakanaChars = chars.map(([character, roman]) => [
-  String.fromCharCode(character.charCodeAt(0) + 0x60),
-  roman,
+// Âm đục và âm bán đục.
+export const voicedChars = [
+  ["が", "ga"], ["ぎ", "gi"], ["ぐ", "gu"], ["げ", "ge"], ["ご", "go"],
+  ["ざ", "za"], ["じ", "ji"], ["ず", "zu"], ["ぜ", "ze"], ["ぞ", "zo"],
+  ["だ", "da"], ["ぢ", "ji"], ["づ", "zu"], ["で", "de"], ["ど", "do"],
+  ["ば", "ba"], ["び", "bi"], ["ぶ", "bu"], ["べ", "be"], ["ぼ", "bo"],
+  ["ぱ", "pa"], ["ぴ", "pi"], ["ぷ", "pu"], ["ぺ", "pe"], ["ぽ", "po"],
+];
+
+// Âm ghép: chữ hàng i đi với ゃ, ゅ, ょ nhỏ.
+export const yoonChars = [
+  ["き", "ky"], ["し", "sh"], ["ち", "ch"], ["に", "ny"], ["ひ", "hy"], ["み", "my"],
+  ["り", "ry"], ["ぎ", "gy"], ["じ", "j"], ["び", "by"], ["ぴ", "py"],
+].flatMap(([kana, roman]) => [
+  [`${kana}ゃ`, `${roman}a`],
+  [`${kana}ゅ`, `${roman}u`],
+  [`${kana}ょ`, `${roman}o`],
 ]);
 
-export const scripts = {
-  hiragana: { label: "Hiragana", chars },
-  katakana: { label: "Katakana", chars: katakanaChars },
+// Trong Unicode, mỗi chữ Katakana cách chữ Hiragana tương ứng đúng 0x60.
+const toKatakana = (text) =>
+  [...text]
+    .map((character) => String.fromCharCode(character.charCodeAt(0) + 0x60))
+    .join("");
+
+const withKatakana = (pairs) =>
+  pairs.map(([character, roman]) => [toKatakana(character), roman]);
+
+const notesByHiragana = {
+  を: "Phát âm là “o”, dùng làm trợ từ.",
+  は: "Đọc là “wa” khi làm trợ từ.",
+  へ: "Đọc là “e” khi làm trợ từ.",
+  ぢ: "Phát âm giống じ.",
+  づ: "Phát âm giống ず.",
 };
 
+const katakanaNotes = {
+  ヲ: "Phát âm là “o”, rất ít dùng.",
+  ヂ: "Phát âm giống ジ, rất ít dùng.",
+  ヅ: "Phát âm giống ズ, rất ít dùng.",
+};
+
+export const scripts = {
+  hiragana: {
+    label: "Hiragana",
+    chars,
+    voiced: voicedChars,
+    yoon: yoonChars,
+    notes: notesByHiragana,
+  },
+  katakana: {
+    label: "Katakana",
+    chars: withKatakana(chars),
+    voiced: withKatakana(voicedChars),
+    yoon: withKatakana(yoonChars),
+    notes: katakanaNotes,
+  },
+};
+
+const romanByKana = new Map(
+  Object.values(scripts).flatMap(({ chars, voiced, yoon }) => [
+    ...chars,
+    ...voiced,
+    ...yoon,
+  ]),
+);
+export const getRoman = (kana) => romanByKana.get(kana);
+
 export const modes = [
-  { value: "all", label: "Tất cả 46 chữ " },
+  { value: "all", label: "46 chữ cơ bản" },
   { value: "forward", label: "A → N" },
   { value: "reverse", label: "N → A" },
   { value: "vowels", label: "A → T" },
   { value: "middle", label: "N → Y" },
   { value: "last", label: "R → N" },
+  { value: "voiced", label: "Âm đục và bán đục (25 chữ)" },
+  { value: "yoon", label: "Âm ghép (33 chữ)" },
+  { value: "everything", label: "Toàn bộ 104 chữ" },
   { value: "missed", label: "Ôn chữ sai" },
 ];
 
-function createPools(characters) {
-  const kana = characters.map(([character]) => character);
+// Giữ nguyên các bộ cũ: tiến độ đã lưu phải khớp đúng bộ chữ mới đọc lại được.
+function createPools({ chars, voiced, yoon }) {
+  const keys = (pairs) => pairs.map(([character]) => character);
+  const kana = keys(chars);
   return {
+    voiced: keys(voiced),
+    yoon: keys(yoon),
+    everything: keys([...chars, ...voiced, ...yoon]),
     all: kana,
     forward: kana,
     reverse: [...kana].reverse(),
@@ -80,9 +145,9 @@ function createPools(characters) {
   };
 }
 
-const poolsByScript = {
-  hiragana: createPools(scripts.hiragana.chars),
-  katakana: createPools(scripts.katakana.chars),
+export const poolsByScript = {
+  hiragana: createPools(scripts.hiragana),
+  katakana: createPools(scripts.katakana),
 };
 
 export function createSession(
@@ -91,17 +156,16 @@ export function createSession(
   script = "hiragana",
 ) {
   const pools = poolsByScript[script];
-  const kana = pools.all;
   if (!modes.some((item) => item.value === mode)) {
     throw new Error("Chế độ học không hợp lệ.");
   }
   let pool =
     mode === "missed"
-      ? kana.filter((key) => ratings[key] === false)
+      ? pools.everything.filter((key) => ratings[key] === false)
       : pools[mode];
   if (!pool.length) {
     mode = "all";
-    pool = kana;
+    pool = pools.all;
   }
   const deck = [...pool];
   if (mode !== "forward" && mode !== "reverse") {
@@ -132,6 +196,12 @@ export function rateSession(session, remembered) {
   };
 }
 
+// Ghi chữ trả lời sai khi trắc nghiệm mà không đổi vị trí đang học.
+export function markMissed(session, key) {
+  if (session.ratings[key] === false) return session;
+  return { ...session, ratings: { ...session.ratings, [key]: false } };
+}
+
 export function getCounts(session) {
   const good = session.deck.filter(
     (key) => session.ratings[key] === true,
@@ -144,7 +214,7 @@ export function getCounts(session) {
 
 export function restoreSession(raw, script = "hiragana") {
   const pools = poolsByScript[script];
-  const kana = pools.all;
+  const kana = pools.everything;
   const session = JSON.parse(raw);
   if (
     !session ||

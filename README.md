@@ -1,14 +1,16 @@
 # LearnJapanese
 
-Ứng dụng Expo React Native luyện 46 chữ Hiragana và 46 chữ Katakana cơ bản, chạy trên Android và web.
+Ứng dụng Expo React Native luyện Hiragana và Katakana, mỗi bảng 104 chữ (46 cơ bản, 25 âm đục và bán đục, 33 âm ghép), chạy trên Android và web.
 Giữ nội dung Hiragana/Katakana/Romaji, giao diện tối và các chức năng flashcard.
 
 ## Chức năng
 
 - Hai tab **Hiragana / Katakana** cùng giao diện và chức năng; tiến độ của mỗi bảng chữ được lưu riêng.
-- Bảy chế độ: tất cả 46 chữ xáo trộn; A → N; N → A; A → T (20 chữ); N → Y (18 chữ); R → N (8 chữ); ôn chữ sai.
+- Mười chế độ: 46 chữ cơ bản xáo trộn; âm đục và bán đục; âm ghép; toàn bộ 104 chữ; A → N; N → A; A → T (20 chữ); N → Y (18 chữ); R → N (8 chữ); ôn chữ sai.
 - Chạm để lật thẻ; vuốt **trái để quay lại**, vuốt **phải để sang từ tiếp theo**.
-- Có nút **Từ trước / Từ tiếp theo**. Di chuyển không thay đổi đánh dấu.
+- **Trắc nghiệm** 10 câu: nhìn chữ chọn romaji hoặc nghe chọn chữ. Chữ trả lời sai được thêm vào chế độ ôn chữ sai.
+- Nút **Nghe** dùng giọng tiếng Nhật của thiết bị (`expo-speech`). Nếu thiết bị chưa có giọng này, nút bị tắt trên web.
+- Có nút **Trước / Tiếp**. Di chuyển không thay đổi đánh dấu.
 - Mỗi từ có một trạng thái mới nhất: **Đã nhớ / Chưa nhớ**. Đánh dấu lại cập nhật trạng thái, không cộng trùng.
 - Xáo trộn, bắt đầu lại hoặc đổi chế độ giữ các đánh dấu. Bộ đếm tính trên bộ từ đang chọn.
 - Trên web: `Space` lật thẻ, `←` chưa nhớ, `→` đã nhớ, `↓` từ tiếp theo.
@@ -22,9 +24,8 @@ khôi phục tiến độ đã lưu, kể cả trạng thái hoàn thành lượ
 - **Web:** dữ liệu nằm trong bộ nhớ trình duyệt của website.
 - Không đồng bộ giữa thiết bị hoặc giữa Android và web. Gỡ app, xóa dữ liệu app hoặc xóa dữ liệu website sẽ mất tiến độ cục bộ.
 
-Đợi thông báo **“Tiến độ đã lưu trên thiết bị.”** để biết lần lưu gần nhất hoàn tất.
 Nếu báo không lưu được, giữ app mở và chọn **Thử lưu lại**. Nếu không đọc được tiến độ,
-app hiển thị **Thử lại** và không tự ghi đè dữ liệu đang có.
+app hiển thị **Thử lại** và không tự ghi đè dữ liệu đang có. Nút **Đặt lại tiến độ** cất dữ liệu cũ sang khóa `:backup:` rồi bắt đầu lại.
 
 ## Chạy dự án
 
@@ -91,6 +92,9 @@ build đúng đường dẫn con của website. Khi tự build cho đường d�
 App.js                          Giao diện và tương tác Android/web
 index.js                        Điểm vào Expo
 src/study.js                    Hai bảng chữ, chế độ và logic học
+src/quizLogic.js, QuizView.js   Trắc nghiệm
+src/speech.js                   Phát âm tiếng Nhật
+src/Button.js                   Nút bấm dùng chung
 src/progressStorage.js          Lưu và khôi phục tiến độ
 src/styles.js                   Kiểu dáng React Native
 tests/                          Kiểm tra logic và bộ nhớ

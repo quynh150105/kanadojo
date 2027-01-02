@@ -12,6 +12,8 @@ export default {
   web: {
     bundler: 'metro',
     output: 'single',
+    name: 'Học chữ Nhật: Hiragana và Katakana',
+    lang: 'vi',
   },
   experiments: {
     baseUrl: process.env.EXPO_BASE_URL ?? '',

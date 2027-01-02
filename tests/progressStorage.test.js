@@ -91,3 +91,16 @@ test("read failures and corrupt data are surfaced without overwriting storage", 
   await assert.rejects(unavailable.load(), /cannot read/);
   assert.equal(writes, 0);
 });
+
+test("reset keeps an unreadable save as a backup and starts again", async () => {
+  const stored = new Map([[PROGRESS_KEY, "broken"]]);
+  const progress = createProgressStorage({
+    async getItem(key) { return stored.get(key) ?? null; },
+    async setItem(key, value) { stored.set(key, value); },
+  });
+  const session = createSession("forward");
+  await progress.reset(session);
+  assert.deepEqual(await progress.load(), session);
+  const backup = [...stored.keys()].find((key) => key.startsWith(`${PROGRESS_KEY}:backup:`));
+  assert.equal(stored.get(backup), "broken");
+});

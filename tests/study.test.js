@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chars, modes, createSession, moveSession, rateSession, getCounts, restoreSession, scripts } from "../src/study.js";
+import { chars, modes, createSession, moveSession, rateSession, getCounts, getRoman, markMissed, restoreSession, scripts } from "../src/study.js";
 
 const kana = [..."あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"];
 
-test("all 46 characters and seven modes retain their original content and pools", () => {
+test("the 46 basic characters and original modes retain their original content and pools", () => {
   assert.deepEqual(chars.map(([key]) => key), kana);
-  assert.equal(modes.length, 7);
+  assert.equal(modes.length, 10);
   assert.deepEqual(createSession("forward").deck, kana);
   assert.deepEqual(createSession("reverse").deck, [...kana].reverse());
   for (const [mode, expected] of [
@@ -89,4 +89,39 @@ test("corrupt, incompatible and impossible saved progress is rejected", () => {
   ]) {
     assert.throws(() => restoreSession(JSON.stringify(invalid)));
   }
+});
+
+test("voiced and combined sounds are complete for both scripts", () => {
+  for (const [script, samples] of [
+    ["hiragana", { "が": "ga", "ぢ": "ji", "ぽ": "po", "しゃ": "sha", "ちゅ": "chu", "じょ": "jo", "ぴょ": "pyo" }],
+    ["katakana", { "ガ": "ga", "ヅ": "zu", "ポ": "po", "シャ": "sha", "チュ": "chu", "ジョ": "jo", "リュ": "ryu" }],
+  ]) {
+    assert.equal(createSession("voiced", {}, script).deck.length, 25);
+    assert.equal(createSession("yoon", {}, script).deck.length, 33);
+    const { deck } = createSession("everything", {}, script);
+    assert.equal(new Set(deck).size, 104);
+    assert.ok(deck.every((key) => getRoman(key)));
+    for (const [key, roman] of Object.entries(samples)) {
+      assert.ok(deck.includes(key));
+      assert.equal(getRoman(key), roman);
+    }
+    for (const mode of ["voiced", "yoon", "everything"]) {
+      const session = rateSession(createSession(mode, {}, script), false);
+      assert.deepEqual(restoreSession(JSON.stringify(session), script), session);
+    }
+  }
+  assert.deepEqual(createSession("missed", { "きゃ": false, "が": false, "あ": true }).deck.sort(), ["が", "きゃ"].sort());
+});
+
+test("progress saved before the new characters were added still loads", () => {
+  const saved = { version: 1, mode: "all", deck: [...kana].reverse(), position: 12, ratings: { "あ": true, "い": false } };
+  assert.deepEqual(restoreSession(JSON.stringify(saved)), saved);
+});
+
+test("quiz misses are marked without moving the session", () => {
+  const session = createSession("forward", { "あ": true });
+  const missed = markMissed(session, "きゃ");
+  assert.equal(missed.position, 0);
+  assert.deepEqual(missed.ratings, { "あ": true, "きゃ": false });
+  assert.equal(markMissed(missed, "きゃ"), missed);
 });

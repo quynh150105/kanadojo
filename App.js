@@ -23,12 +23,17 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createSession,
   getCounts,
+  getRoman,
+  markMissed,
   modes,
   moveSession,
   rateSession,
   scripts,
 } from "./src/study";
 import { createProgressStorage } from "./src/progressStorage";
+import { canSpeak, speak, useJapaneseVoice } from "./src/speech";
+import Button from "./src/Button";
+import QuizView from "./src/QuizView";
 import styles, { colors } from "./src/styles";
 
 const progressStorages = {
@@ -36,39 +41,11 @@ const progressStorages = {
   katakana: createProgressStorage(AsyncStorage, "katakana"),
 };
 
-function Button({
-  children,
-  onPress,
-  tone = "secondary",
-  disabled = false,
-  selected,
-  style,
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled, selected }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        styles[`${tone}Button`],
-        style,
-        disabled && styles.disabledButton,
-        pressed && { opacity: 0.8 },
-      ]}
-    >
-      <Text style={[styles.buttonText, styles[`${tone}ButtonText`]]}>
-        {children}
-      </Text>
-    </Pressable>
-  );
-}
-
 function Flashcard({
   scriptLabel,
   kana,
   roman,
+  note,
   rating,
   flipped,
   onFlip,
@@ -158,6 +135,7 @@ function Flashcard({
             {scriptLabel.toUpperCase()} · {status}
           </Text>
           <Text
+            lang="ja"
             style={[styles.kana, narrow && { fontSize: 104, lineHeight: 140 }]}
           >
             {kana}
@@ -191,16 +169,22 @@ function Flashcard({
           ]}
         >
           <Text style={styles.cardCaption}>ROMAJI</Text>
-          <Text style={styles.backKana}>{kana}</Text>
+          <Text lang="ja" style={styles.backKana}>
+            {kana}
+          </Text>
           <Text style={styles.roman}>{roman}</Text>
+          {note ? <Text style={styles.cardNote}>{note}</Text> : null}
         </Animated.View>
       </Pressable>
     </View>
   );
 }
 
-function StudyApp({ script, active }) {
-  const { label: scriptLabel, chars } = scripts[script];
+function StudyApp({ script, active, voice }) {
+  const { label: scriptLabel, notes } = scripts[script];
+  const [view, setView] = useState("cards");
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetError, setResetError] = useState(false);
   const progressStorage = progressStorages[script];
   const { width, fontScale } = useWindowDimensions();
   const narrow = width <= 480;
@@ -223,24 +207,27 @@ function StudyApp({ script, active }) {
     };
   }, []);
 
-  const persist = useCallback((next) => {
-    const version = ++saveVersion.current;
-    setSaving(true);
-    progressStorage.save(next).then(
-      () => {
-        if (mounted.current && version === saveVersion.current) {
-          setSaving(false);
-          setSaveError(false);
-        }
-      },
-      () => {
-        if (mounted.current && version === saveVersion.current) {
-          setSaving(false);
-          setSaveError(true);
-        }
-      },
-    );
-  }, [progressStorage]);
+  const persist = useCallback(
+    (next) => {
+      const version = ++saveVersion.current;
+      setSaving(true);
+      progressStorage.save(next).then(
+        () => {
+          if (mounted.current && version === saveVersion.current) {
+            setSaving(false);
+            setSaveError(false);
+          }
+        },
+        () => {
+          if (mounted.current && version === saveVersion.current) {
+            setSaving(false);
+            setSaveError(true);
+          }
+        },
+      );
+    },
+    [progressStorage],
+  );
 
   useEffect(() => {
     let current = true;
@@ -261,6 +248,23 @@ function StudyApp({ script, active }) {
       current = false;
     };
   }, [loadAttempt, persist, progressStorage, script]);
+
+  const resetProgress = () => {
+    const fresh = createSession("all", {}, script);
+    setResetError(false);
+    progressStorage.reset(fresh).then(
+      () => {
+        if (!mounted.current) return;
+        currentSession.current = fresh;
+        setConfirmReset(false);
+        setLoadError(false);
+        setSession(fresh);
+      },
+      () => {
+        if (mounted.current) setResetError(true);
+      },
+    );
+  };
 
   const update = useCallback(
     (change) => {
@@ -285,6 +289,10 @@ function StudyApp({ script, active }) {
   );
   const answer = useCallback(
     (remembered) => update((value) => rateSession(value, remembered)),
+    [update],
+  );
+  const quizMiss = useCallback(
+    (key) => update((value) => markMissed(value, key)),
     [update],
   );
   const flip = useCallback(() => {
@@ -313,7 +321,7 @@ function StudyApp({ script, active }) {
   );
 
   useEffect(() => {
-    if (Platform.OS !== "web" || !active) return;
+    if (Platform.OS !== "web" || !active || view !== "cards") return;
     const onKeyDown = (event) => {
       if (!currentSession.current || modeOpen || event.isComposing) return;
       const target = event.target;
@@ -339,7 +347,7 @@ function StudyApp({ script, active }) {
     };
     globalThis.addEventListener("keydown", onKeyDown);
     return () => globalThis.removeEventListener("keydown", onKeyDown);
-  }, [active, answer, flip, modeOpen, next]);
+  }, [active, answer, flip, modeOpen, next, view]);
 
   if (!session) {
     return (
@@ -355,6 +363,32 @@ function StudyApp({ script, active }) {
             >
               Thử lại
             </Button>
+            {confirmReset ? (
+              <>
+                <Text style={styles.tip}>
+                  Bắt đầu lại {scriptLabel} từ đầu? Dữ liệu cũ được cất riêng
+                  trên thiết bị, bảng chữ kia không bị ảnh hưởng.
+                </Text>
+                <Button style={{ flex: 0 }} tone="bad" onPress={resetProgress}>
+                  Đồng ý, bắt đầu lại
+                </Button>
+                <Button
+                  style={{ flex: 0 }}
+                  onPress={() => setConfirmReset(false)}
+                >
+                  Hủy
+                </Button>
+              </>
+            ) : (
+              <Button style={{ flex: 0 }} onPress={() => setConfirmReset(true)}>
+                Đặt lại tiến độ
+              </Button>
+            )}
+            {resetError ? (
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                Chưa đặt lại được. Dữ liệu cũ vẫn còn nguyên.
+              </Text>
+            ) : null}
           </>
         ) : (
           <>
@@ -369,7 +403,7 @@ function StudyApp({ script, active }) {
   const { good, bad, unmarked } = getCounts(session);
   const complete = session.position === session.deck.length;
   const kana = session.deck[session.position];
-  const roman = chars.find((value) => value[0] === kana)?.[1];
+  const roman = getRoman(kana);
   const hasMissed = Object.values(session.ratings).includes(false);
   const ordered = session.mode === "forward" || session.mode === "reverse";
   const modeLabel = modes.find((value) => value.value === session.mode).label;
@@ -387,152 +421,191 @@ function StudyApp({ script, active }) {
             accessibilityRole="header"
             style={[styles.title, narrow && { fontSize: 25 }]}
           >
-            🌸 {scriptLabel} Flashcards
+            🌸 {scriptLabel}
           </Text>
           <Text style={styles.subtitle}>
             Nhìn chữ Nhật → nhớ Romaji, không cần mở bảng chữ cái
           </Text>
         </View>
         <View style={styles.tag}>
-          <Text style={styles.tagText}>46 chữ cơ bản</Text>
+          <Text style={styles.tagText}>104 chữ</Text>
         </View>
       </View>
 
-      <View style={styles.toolbar}>
-        <View style={styles.modeField}>
-          <Text style={styles.modeLabel}>Chế độ</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Chế độ: ${modeLabel}`}
-            onPress={() => setModeOpen(true)}
-            style={styles.modeButton}
-          >
-            <Text style={styles.modeButtonText}>{modeLabel} ▾</Text>
-          </Pressable>
-        </View>
-        <Button onPress={() => restart()} style={styles.restartButton}>
-          {ordered ? "↻ Bắt đầu lại" : "🔀 Xáo trộn lại"}
-        </Button>
-      </View>
-      {notice ? (
-        <Text accessibilityRole="alert" style={styles.tip}>
-          {notice}
-        </Text>
-      ) : null}
-      {saveError ? (
-        <View style={styles.errorBanner}>
-          <Text accessibilityRole="alert" style={styles.errorText}>
-            Không lưu được tiến độ. Giữ app mở và thử lưu lại.
-          </Text>
+      <View style={styles.actions}>
+        {[
+          ["cards", "Thẻ ghi nhớ"],
+          ["quiz", "Trắc nghiệm"],
+        ].map(([value, label]) => (
           <Button
-            style={{ flex: 0, marginTop: 10 }}
-            onPress={() => persist(currentSession.current)}
+            key={value}
+            tone={view === value ? "primary" : "secondary"}
+            selected={view === value}
+            onPress={() => setView(value)}
           >
-            Thử lưu lại
+            {label}
           </Button>
-        </View>
-      ) : null}
+        ))}
+      </View>
 
-      {complete ? (
-        <View style={styles.complete}>
-          <Text accessibilityRole="header" style={styles.completeTitle}>
-            🎉 Hoàn thành một lượt!
-          </Text>
-          <Text style={styles.result}>
-            Trong bộ này: Đã nhớ {good}/{session.deck.length} · Cần ôn {bad} chữ
-            · Chưa đánh dấu {unmarked} chữ.{" "}
-            {good === session.deck.length
-              ? "Xuất sắc, bạn đã đánh dấu nhớ toàn bộ chữ trong bộ này!"
-              : "Làm lại hoặc ôn những chữ sai để luyện thêm."}
-          </Text>
-          <View style={styles.actions}>
-            <Button
-              tone="bad"
-              disabled={!hasMissed}
-              onPress={() => restart("missed")}
-            >
-              Ôn những chữ sai
-            </Button>
-            <Button tone="primary" onPress={() => restart("all")}>
-              🔀 Làm lại 46 chữ
-            </Button>
-          </View>
-        </View>
+      {view === "quiz" ? (
+        <QuizView
+          script={script}
+          active={active}
+          voice={voice}
+          onMiss={quizMiss}
+        />
       ) : (
         <>
-          <View style={styles.stats}>
-            {[
-              ["Tiến độ", `${session.position + 1}/${session.deck.length}`],
-              ["Đã nhớ", good],
-              ["Chưa nhớ", bad],
-            ].map(([label, value]) => (
-              <View key={label} style={styles.stat}>
-                <Text style={styles.statValue}>{value}</Text>
-                <Text
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                  numberOfLines={1}
-                  style={styles.statLabel}
-                >
-                  {label}
-                </Text>
-              </View>
-            ))}
-          </View>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityValue={{
-              min: 0,
-              max: session.deck.length,
-              now: session.position,
-            }}
-            style={styles.progressTrack}
-          >
-            <View
-              style={[
-                styles.progressFill,
-                { width: `${(session.position / session.deck.length) * 100}%` },
-              ]}
-            />
-          </View>
-          <Flashcard
-            scriptLabel={scriptLabel}
-            key={`${session.mode}:${session.position}:${kana}`}
-            kana={kana}
-            roman={roman}
-            rating={session.ratings[kana]}
-            flipped={flipped}
-            onFlip={flip}
-            onPrevious={previous}
-            onNext={next}
-            narrow={narrow}
-            fontScale={fontScale}
-          />
-          <Text style={styles.tip}>
-            {flipped
-              ? "Đọc đúng ngay không cần nhẩm? Chọn “Đã nhớ”."
-              : "Thử đọc thành tiếng trước khi lật thẻ."}
-          </Text>
-          <View style={styles.actions}>
-            <Button tone="bad" onPress={() => answer(false)}>
-              ✗ Chưa nhớ
-            </Button>
-            <Button tone="good" onPress={() => answer(true)}>
-              ✓ Đã nhớ
+          <View style={styles.toolbar}>
+            <View style={styles.modeField}>
+              <Text style={styles.modeLabel}>Chế độ</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Chế độ: ${modeLabel}`}
+                onPress={() => setModeOpen(true)}
+                style={styles.modeButton}
+              >
+                <Text style={styles.modeButtonText}>{modeLabel} ▾</Text>
+              </Pressable>
+            </View>
+            <Button onPress={() => restart()} style={styles.restartButton}>
+              {ordered ? "↻ Bắt đầu lại" : "🔀 Xáo trộn lại"}
             </Button>
           </View>
-          <View style={styles.actions}>
-            <Button disabled={session.position === 0} onPress={previous}>
-              ← Từ trước
-            </Button>
-            <Button onPress={next}>Từ tiếp theo →</Button>
-          </View>
-          {Platform.OS === "web" ? (
-            <Text style={styles.keyboard}>
-              Phím tắt: Space = lật · ← = chưa nhớ · → = đã nhớ · ↓ = từ tiếp
-              theo
+          {notice ? (
+            <Text accessibilityRole="alert" style={styles.tip}>
+              {notice}
             </Text>
           ) : null}
+          {saveError ? (
+            <View style={styles.errorBanner}>
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                Không lưu được tiến độ. Giữ app mở và thử lưu lại.
+              </Text>
+              <Button
+                style={{ flex: 0, marginTop: 10 }}
+                onPress={() => persist(currentSession.current)}
+              >
+                Thử lưu lại
+              </Button>
+            </View>
+          ) : null}
+
+          {complete ? (
+            <View style={styles.complete}>
+              <Text accessibilityRole="header" style={styles.completeTitle}>
+                🎉 Hoàn thành một lượt!
+              </Text>
+              <Text style={styles.result}>
+                Trong bộ này: Đã nhớ {good}/{session.deck.length} · Cần ôn {bad}{" "}
+                chữ · Chưa đánh dấu {unmarked} chữ.{" "}
+                {good === session.deck.length
+                  ? "Xuất sắc, bạn đã đánh dấu nhớ toàn bộ chữ trong bộ này!"
+                  : "Làm lại hoặc ôn những chữ sai để luyện thêm."}
+              </Text>
+              <View style={styles.actions}>
+                <Button
+                  tone="bad"
+                  disabled={!hasMissed}
+                  onPress={() => restart("missed")}
+                >
+                  Ôn những chữ sai
+                </Button>
+                <Button tone="primary" onPress={() => restart()}>
+                  Làm lại bộ này
+                </Button>
+              </View>
+            </View>
+          ) : (
+            <>
+              <View style={styles.stats}>
+                {[
+                  ["Tiến độ", `${session.position + 1}/${session.deck.length}`],
+                  ["Đã nhớ", good],
+                  ["Chưa nhớ", bad],
+                ].map(([label, value]) => (
+                  <View key={label} style={styles.stat}>
+                    <Text style={styles.statValue}>{value}</Text>
+                    <Text
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
+                      numberOfLines={1}
+                      style={styles.statLabel}
+                    >
+                      {label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              <View
+                accessibilityRole="progressbar"
+                accessibilityValue={{
+                  min: 0,
+                  max: session.deck.length,
+                  now: session.position,
+                }}
+                style={styles.progressTrack}
+              >
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      width: `${(session.position / session.deck.length) * 100}%`,
+                    },
+                  ]}
+                />
+              </View>
+              <Flashcard
+                scriptLabel={scriptLabel}
+                key={`${session.mode}:${session.position}:${kana}`}
+                kana={kana}
+                roman={roman}
+                note={notes[kana]}
+                rating={session.ratings[kana]}
+                flipped={flipped}
+                onFlip={flip}
+                onPrevious={previous}
+                onNext={next}
+                narrow={narrow}
+                fontScale={fontScale}
+              />
+              <Text style={styles.tip}>
+                {flipped
+                  ? "Đọc đúng ngay không cần nhẩm? Chọn “Đã nhớ”."
+                  : "Thử đọc thành tiếng trước khi lật thẻ."}
+              </Text>
+              <View style={styles.actions}>
+                <Button tone="bad" onPress={() => answer(false)}>
+                  ✗ Chưa nhớ
+                </Button>
+                <Button tone="good" onPress={() => answer(true)}>
+                  ✓ Đã nhớ
+                </Button>
+              </View>
+              <View style={styles.actions}>
+                <Button disabled={session.position === 0} onPress={previous}>
+                  ← Trước
+                </Button>
+                <Button disabled={!canSpeak(voice)} onPress={() => speak(kana)}>
+                  🔊 Nghe
+                </Button>
+                <Button onPress={next}>Tiếp →</Button>
+              </View>
+              {canSpeak(voice) ? null : (
+                <Text style={styles.tip}>
+                  Thiết bị chưa có giọng đọc tiếng Nhật. Hãy cài giọng tiếng
+                  Nhật trong cài đặt ngôn ngữ rồi mở lại trang.
+                </Text>
+              )}
+              {Platform.OS === "web" ? (
+                <Text style={styles.keyboard}>
+                  Phím tắt: Space = lật · ← = chưa nhớ · → = đã nhớ · ↓ = từ
+                  tiếp theo
+                </Text>
+              ) : null}
+            </>
+          )}
         </>
       )}
 
@@ -579,9 +652,12 @@ function StudyApp({ script, active }) {
 function ScriptTabs() {
   const { width } = useWindowDimensions();
   const [activeScript, setActiveScript] = useState("hiragana");
+  const voice = useJapaneseVoice();
   return (
     <>
-      <View style={[styles.scriptTabs, width <= 480 && styles.scriptTabsNarrow]}>
+      <View
+        style={[styles.scriptTabs, width <= 480 && styles.scriptTabsNarrow]}
+      >
         {Object.entries(scripts).map(([script, { label }]) => (
           <Button
             key={script}
@@ -602,7 +678,11 @@ function ScriptTabs() {
             script !== activeScript && styles.scriptPanelHidden,
           ]}
         >
-          <StudyApp script={script} active={script === activeScript} />
+          <StudyApp
+            script={script}
+            active={script === activeScript}
+            voice={voice}
+          />
         </View>
       ))}
     </>
